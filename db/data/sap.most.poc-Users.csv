@@ -1,0 +1,5 @@
+username;password;plantCode;role
+vedant;admin123;1001;Admin
+operator1;pass123;1001;User
+mumbai_op;pass123;1002;User
+delhi_op;pass123;1003;User

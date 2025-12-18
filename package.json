@@ -1,26 +1,25 @@
 {
   "name": "most-ai-poc",
   "version": "1.0.0",
-  "description": "A simple CAP project.",
   "dependencies": {
-    "@sap/cds": "^9",
-    "axios": "^1.13.2",
+    "@google/generative-ai": "^0.24.1",
+    "@sap/cds": "^8",
     "dotenv": "^17.2.3",
     "express": "^4"
   },
   "devDependencies": {
-    "@cap-js/sqlite": "^2"
+    "@sap/cds-dk": "^8",
+    "sqlite3": "^5.1.7"
   },
   "scripts": {
-    "start": "cds-serve"
-  },
-  "private": true,
+  "start": "CDS_SQLITE_IMPL=sqlite3 cds watch"
+},
   "cds": {
     "requires": {
       "db": {
         "kind": "sqlite",
         "credentials": {
-          "url": "most.db"
+          "url": "sqlite.db"
         }
       }
     }

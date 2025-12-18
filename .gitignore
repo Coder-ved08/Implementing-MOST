@@ -1,45 +1,26 @@
-Security (CRITICAL)
+# Dependency directories
+node_modules/
+jspm_packages/
 
+# Environment variables (Safety First!)
 .env
 
-Dependencies
-
-node_modules/
-package-lock.json
-
-Build & Dist
-
-dist/
-gen/
-mta_archives/
-resources/
-_out/
-target/
-
-Database (Keep Local)
-
+# Database files
 *.db
-*.db-shm
-*.db-wal
 *.sqlite
 
-CAP / SAP Specifics
-
-connection.properties
-default-*.json
-.cdsrc-private.json
-.che/
-.gen/
-*_mta_build_tmp
-*.mtar
-@cds-models
-
-Logs & System
-
+# Logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 *.log
-.DS_Store
-Thumbs.db
-*.orig
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Build artifacts
+dist/
+resources/

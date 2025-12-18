@@ -1,0 +1,23 @@
+### 1. Create a Work Session (Header)
+POST http://localhost:4004/odata/v4/catalog/WorkSessions
+Content-Type: application/json
+
+{
+  "inputType": "TEXT_DIRECT",
+  "fullTranscript": "Walk 3 steps, pick up the heavy bolt, place it on the engine.",
+  "sessionDate": "2025-12-16T10:00:00Z",
+  "detectedLang": "EN"
+}
+
+### 2. Trigger the Analysis (Call the Action)
+# Replace the ID below with the ID you get from the previous response!
+POST http://localhost:4004/odata/v4/catalog/AnalyzeSession
+Content-Type: application/json
+
+{
+  "sessionID": "27f02fb1-2f9c-49dd-a491-d2d82a40e8fa", 
+  "fullTranscript": "Walk 3 steps, pick up the heavy bolt, place it on the engine."
+}
+
+### 3. Check the Results (Did Gemini create the rows?)
+GET http://localhost:4004/odata/v4/catalog/SubTasks?$filter=parent_ID eq '27f02fb1-2f9c-49dd-a491-d2d82a40e8fa'

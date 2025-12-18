@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workbench - Mahindra MOST</title>
+    <link rel="stylesheet" href="style.css"> 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script>
+        if(!sessionStorage.getItem("most_user")) window.location.href = "login.html";
+    </script>
+    <style>
+        /* Extra styles for History List */
+        .history-item { padding: 10px; border-bottom: 1px solid #eee; cursor: pointer; font-size: 13px; color: #555; transition:0.2s; }
+        .history-item:hover { background: #f5f5f5; color: #D71920; }
+        .history-item.active { background: #ffebee; border-left: 3px solid #D71920; font-weight: bold; color: #D71920; }
+        .history-date { font-size: 11px; color: #999; display: block; margin-top: 2px; }
+    </style>
+</head>
+<body onload="initApp()"> <div class="shell-header">
+        <div class="shell-brand">
+            Mahindra <span style="font-weight:400; font-size:16px; opacity:0.9;">| MOST Analyzer</span>
+        </div>
+        <div class="shell-user">
+            <span id="displayUser">User</span> | <span id="displayPlant">Plant</span>
+            <button onclick="doLogout()" class="btn-logout">Logout</button>
+        </div>
+    </div>
+
+    <div class="app-container">
+        
+        <div class="sidebar">
+            <button onclick="createNewSession()" class="btn-primary-action">+ New Session</button>
+            
+            <div style="font-size: 12px; color: #888; text-transform: uppercase; margin-top: 25px; margin-bottom: 10px; font-weight: bold;">
+                Session History
+            </div>
+            
+            <div id="historyList" style="flex:1; overflow-y:auto; border:1px solid #eee; border-radius:4px;">
+                </div>
+        </div>
+
+        <div class="workspace">
+            
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h2 id="currentSessionTitle" style="margin:0; color:#333;">No Active Session</h2>
+                <span id="currentSessionIDDisplay" style="font-size:12px; color:#999; font-family:monospace;"></span>
+            </div>
+
+            <div id="inputSection" class="card disabled-card">
+                <div class="card-header">
+                    <h2>Operation Input</h2>
+                    <div class="tabs">
+                        <button class="tab active" onclick="switchTab('live')" id="tabBtnLive">🎤 Voice</button>
+                        <button class="tab" onclick="switchTab('upload')" id="tabBtnUpload">📂 File</button>
+                    </div>
+                </div>
+
+                <div class="card-body">
+                    <textarea id="transcriptBox" placeholder="Transcript or file content will appear here..." disabled></textarea>
+                    
+                    <div style="margin-top:15px; display:flex; justify-content:space-between; align-items:center;">
+                        
+                        <div>
+                            <div id="tab-live" class="tab-content">
+                                <button onclick="toggleRecord()" id="btnRecord" class="btn-secondary" disabled>Start Recording</button>
+                            </div>
+                            <div id="tab-upload" class="tab-content" style="display:none;">
+                                <input type="file" id="fileInput" disabled style="font-size:13px;">
+                                <button onclick="handleFileUpload()" class="btn-secondary" id="btnUpload" disabled>Load Text</button>
+                            </div>
+                        </div>
+
+                        <button onclick="analyzeSession()" id="btnProcess" class="btn-primary" disabled>⚡ Analyze Operation</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="resultsArea" class="card" style="display:none;">
+                <div class="card-header">
+                    <h2>Analysis Results</h2>
+                    <div class="action-bar">
+                        <span style="font-size:14px; color:#555; margin-right:15px;">Cycle Time: <b id="totalTimeDisplay" style="color:#D71920; font-size:16px;">0.00s</b></span>
+                        <button onclick="exportToExcel()" class="btn-outline">📊 Excel</button>
+                        <button onclick="syncToHANA()" id="btnHana" class="btn-success">☁️ Sync to HANA</button>
+                    </div>
+                </div>
+                
+                <div class="card-body">
+                    <table id="resultsTable">
+                        <thead>
+                            <tr>
+                                <th style="width: 40px;">#</th>
+                                <th>Task Description</th>
+                                <th style="width: 60px;">Type</th>
+                                <th>MOST Sequence Model</th>
+                                <th style="width: 80px;">TMU</th>
+                                <th style="width: 80px;">Time (s)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    <div id="hanaModal" class="modal-overlay" style="display:none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>🔌 SAP S/4HANA Integration Hub</h3>
+                <button onclick="closeModal()" class="btn-close">×</button>
+            </div>
+            <div class="modal-body">
+                
+                <div id="step1" class="step-box">
+                    <div class="step-label">1. Destination Discovery</div>
+                    <div class="step-status">Scanning BTP Destinations...</div>
+                    <code class="console-log">Found: "MM_S4HANA_PROD_01" (Protocol: OData V2)</code>
+                </div>
+
+                <div id="step2" class="step-box" style="opacity:0.5;">
+                    <div class="step-label">2. Payload Construction</div>
+                    <div class="step-status">Mapping MOST TMU to Standard Values...</div>
+                    <pre id="jsonPayloadDisplay" class="code-block">Waiting...</pre>
+                </div>
+
+                <div id="step3" class="step-box" style="opacity:0.5;">
+                    <div class="step-label">3. Transmission</div>
+                    <div class="step-status">POST /sap/opu/odata/sap/API_PROD_ORDER_CONFIRMATION_2_SRV</div>
+                    <div id="transmissionStatus" class="status-badge pending">Pending</div>
+                </div>
+
+            </div>
+            <div class="modal-footer">
+                <button onclick="startIntegration()" id="btnStartSync" class="btn-primary">🚀 Transmit Data</button>
+            </div>
+        </div>
+    </div>
+    <script src="logic.js"></script>
+    <script>
+        document.getElementById('displayUser').innerText = sessionStorage.getItem("most_user");
+        document.getElementById('displayPlant').innerText = sessionStorage.getItem("most_plant_name");
+    </script>
+</body>
+</html>

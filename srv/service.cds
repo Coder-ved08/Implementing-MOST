@@ -1,22 +1,29 @@
-using my.most as db from '../db/schema';
+using { sap.most.poc as my } from '../db/schema';
 
-service MostService {
-    entity Sessions as projection on db.VoiceSessions;
-    entity RoutingRows as projection on db.RoutingRows;
-    entity S4Routings as projection on db.MockS4Routings;
+service CatalogService {
+    // Read-only for Dropdowns
+    @readonly entity Plants as projection on my.Plants;
+    @readonly entity Users as projection on my.Users;
 
-    // 1. Multimodal Analysis (Voice/Text/Files)
-    action analyzeStep(
-        sessionID: UUID, 
-        text: String, 
-        actualTime: Decimal, 
-        fileData: LargeString, 
-        mimeType: String
-    ) returns String;
+    // Core Entities
+    entity WorkSessions as projection on my.WorkSessions;
+    entity SubTasks as projection on my.SubTasks;
+    
+    // NEW: Expose the S/4HANA Replica (Renamed from MockHANATable)
+    entity S4HANA_Confirmations as projection on my.S4HANA_Confirmations;
 
-    // 2. Stopwatch Update
-    action updateRowTime(rowID: UUID, actualTime: Decimal) returns String;
+    // Actions
+    action AnalyzeSession(sessionID: UUID, fullTranscript: String) returns {
+        status: String;
+        processedItems: Integer;
+    };
 
-    // 3. SAP Sync
-    action syncToSAP(sessionID: UUID) returns String;
+    action SyncToHANA(sessionID: UUID) returns {
+        status: String;
+        syncedCount: Integer;
+    };
+
+    action DeleteSession(sessionID: UUID) returns { 
+        status: String; 
+    };
 }
