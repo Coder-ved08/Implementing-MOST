@@ -172,4 +172,81 @@ module.exports = cds.service.impl(async function() {
             req.error(500, "Failed to delete session");
         }
     });
+    // ... inside module.exports ...
+
+    // ... inside module.exports ...
+
+    this.on('AskCopilot', async (req) => {
+        const { sessionID, userQuery } = req.data;
+        
+        // 1. Fetch Context (same as before)
+        let contextData = "No active session.";
+        if (sessionID) {
+            const session = await SELECT.one.from('sap.most.poc.WorkSessions').where({ ID: sessionID });
+            const tasks = await SELECT.from('sap.most.poc.SubTasks').where({ parent_ID: sessionID });
+            if (session) {
+                contextData = JSON.stringify({
+                    currentSession: session.sessionName,
+                    steps: tasks.map(t => ({ step: t.sequenceNo, desc: t.description, code: t.variant }))
+                });
+            }
+        }
+
+        // 2. The "Agent" Prompt
+        const prompt = `
+            You are an AI Agent for Mahindra & Mahindra.
+            USER QUERY: "${userQuery}"
+            CURRENT CONTEXT: ${contextData}
+
+            INSTRUCTIONS:
+            - Analyze the user's intent.
+            - If they want to CREATE a new session, you MUST return a JSON object (and nothing else):
+              {"action": "CREATE_SESSION", "name": "Extracted Name From Query"}
+            - If they want to perform regular chat, just return the plain text answer.
+            
+            EXAMPLES:
+            - User: "Create a session for Tyre Install" -> Output: {"action": "CREATE_SESSION", "name": "Tyre Install"}
+            - User: "New session please" -> Output: {"action": "CREATE_SESSION", "name": "New Session"}
+            - User: "How do I save time?" -> Output: "You can save time by..."
+        `;
+
+        // 3. Call Gemini (v1.5-flash-001)
+        const model = genAI.getGenerativeModel({ model: "gemini-2.5-pro" });
+        const result = await model.generateContent(prompt);
+        let responseText = result.response.text();
+
+        // 4. COMMAND INTERPRETER (The "Hands")
+        try {
+            // Try to parse if it's a JSON command
+            // (Gemini might wrap JSON in ```json blocks, remove them)
+            const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+            
+            if (cleanJson.startsWith('{') && cleanJson.includes('"action": "CREATE_SESSION"')) {
+                const command = JSON.parse(cleanJson);
+                
+                // EXECUTE THE DATABASE INSERT
+                const newID = cds.utils.uuid();
+                const sessionName = command.name || "AI Created Session";
+                
+                await INSERT.into('sap.most.poc.WorkSessions').entries({
+                    ID: newID,
+                    sessionName: sessionName,
+                    inputType: 'AI_AGENT',
+                    totalStandardTime: 0,
+                    status: 'DRAFT',
+                    sessionDate: new Date().toISOString(),
+                    plant: '1001', // Default Plant
+                    createdBy: 'vedant' // Default User
+                });
+
+                // Return a special signal to frontend
+                return { response: `✅ Successfully created session: "${sessionName}". (Refresh to see it)` };
+            }
+        } catch (e) {
+            // If JSON parse fails, it's just normal chat. Ignore error.
+            console.log("Not a command, treating as chat.");
+        }
+
+        return { response: responseText };
+    });
 });

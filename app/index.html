@@ -142,5 +142,44 @@
         document.getElementById('displayUser').innerText = sessionStorage.getItem("most_user");
         document.getElementById('displayPlant').innerText = sessionStorage.getItem("most_plant_name");
     </script>
+    <button id="copilotTrigger" onclick="toggleChat()" style="
+        position: fixed; bottom: 30px; right: 30px;
+        width: 60px; height: 60px; border-radius: 50%;
+        background: #D71920; color: white; border: none;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        font-size: 24px; cursor: pointer; z-index: 2000;
+        display: flex; align-items: center; justify-content: center;
+        transition: transform 0.2s;
+    ">
+        🤖
+    </button>
+
+    <div id="copilotWindow" style="
+        display: none; position: fixed; bottom: 100px; right: 30px;
+        width: 350px; height: 500px; background: white;
+        border-radius: 12px; box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+        z-index: 2000; flex-direction: column; overflow: hidden;
+        border: 1px solid #ddd;
+    ">
+        <div style="background: #354a5f; color: white; padding: 15px; display:flex; justify-content:space-between;">
+            <span style="font-weight:bold;">Mahindra IE Copilot</span>
+            <span onclick="toggleChat()" style="cursor:pointer;">×</span>
+        </div>
+
+        <div id="chatHistory" style="flex: 1; padding: 15px; overflow-y: auto; background: #f4f6f8; font-size: 13px;">
+            <div style="margin-bottom: 10px; color: #666; text-align: center; font-size: 11px;">
+                Ask me to optimize your current session or generate new steps.
+            </div>
+            </div>
+
+        <div style="padding: 10px; border-top: 1px solid #eee; display: flex; background: white;">
+            <input type="text" id="chatInput" placeholder="Ask about this session..." 
+                   style="flex: 1; border: 1px solid #ccc; padding: 8px; border-radius: 4px; outline: none;">
+            <button onclick="sendChat()" style="
+                margin-left: 8px; background: #D71920; color: white; 
+                border: none; padding: 0 12px; border-radius: 4px; cursor: pointer;
+            ">➤</button>
+        </div>
+    </div>
 </body>
 </html>

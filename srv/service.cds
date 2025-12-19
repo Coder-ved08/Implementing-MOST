@@ -26,4 +26,8 @@ service CatalogService {
     action DeleteSession(sessionID: UUID) returns { 
         status: String; 
     };
+
+    action AskCopilot(sessionID: UUID, userQuery: String) returns {
+        response: LargeString;
+    };
 }

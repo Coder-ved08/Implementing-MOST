@@ -462,3 +462,112 @@ function toggleRecord() {
     if(!isRecording) { recognition.start(); isRecording=true; btn.innerText="🛑 Stop Recording"; btn.style.backgroundColor="#c62828"; btn.style.color="white"; }
     else { recognition.stop(); isRecording=false; btn.innerText="Start Recording"; btn.style.backgroundColor=""; btn.style.color=""; }
 }
+
+// ... existing logic ...
+
+// --- 6. AI COPILOT LOGIC (FIXED) ---
+
+function toggleChat() {
+    const chatWin = document.getElementById('copilotWindow');
+    const btn = document.getElementById('copilotTrigger');
+    
+    if (chatWin.style.display === 'none') {
+        chatWin.style.display = 'flex';
+        btn.style.transform = 'scale(0)'; 
+        scrollToBottom();
+    } else {
+        chatWin.style.display = 'none';
+        btn.style.transform = 'scale(1)'; 
+    }
+}
+
+async function sendChat() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    
+    if (!currentSessionID) {
+        addMessageToChat('Copilot', "⚠️ Please create or open a session first so I can see your data.");
+        return;
+    }
+
+    // 1. Add User Message (Red, Right)
+    addMessageToChat('You', text);
+    input.value = '';
+
+    // 2. Add Loading Bubble (White, Left) & Save its ID
+    const loadingId = addMessageToChat('Copilot', 'Thinking...');
+
+    // ... inside sendChat() function ...
+
+    try {
+        const response = await fetch('/odata/v4/catalog/AskCopilot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionID: currentSessionID || null, userQuery: text }) // Handle null sessionID
+        });
+        
+        const data = await response.json();
+        const aiText = data.response || data.value?.response || "I couldn't process that.";
+        
+        // Update Chat Bubble
+        updateMessage(loadingId, aiText);
+
+        // NEW: AUTO-REFRESH TRIGGER
+        // If the AI says it created something, refresh the sidebar immediately
+        if (aiText.includes("✅ Successfully created session")) {
+            loadSessions(); // This function refreshes the sidebar list
+        }
+
+    } catch (e) {
+        updateMessage(loadingId, "Error: " + e.message);
+    }
+    
+}
+
+function addMessageToChat(sender, text) {
+    const history = document.getElementById('chatHistory');
+    const div = document.createElement('div');
+    const msgId = 'msg_' + Date.now();
+    div.id = msgId;
+    
+    const isUser = sender === 'You';
+    
+    // STYLE FIX: Ensure Bot messages are always White/Left
+    div.style.cssText = `
+        margin-bottom: 10px; 
+        padding: 10px 14px; 
+        border-radius: 12px; 
+        max-width: 80%; 
+        font-size: 13px;
+        line-height: 1.4;
+        align-self: ${isUser ? 'flex-end' : 'flex-start'};
+        margin-left: ${isUser ? 'auto' : '0'};
+        margin-right: ${isUser ? '0' : 'auto'};
+        background: ${isUser ? '#D71920' : '#f0f0f0'}; 
+        color: ${isUser ? 'white' : '#333'};
+        border-bottom-${isUser ? 'right' : 'left'}-radius: 2px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    `;
+    div.innerText = text; 
+    history.appendChild(div);
+    scrollToBottom();
+    return msgId;
+}
+
+function updateMessage(id, newText) {
+    const div = document.getElementById(id);
+    if(div) {
+        div.innerText = newText;
+        // Keep the "Bot" styling (White/Left)
+        scrollToBottom();
+    } else {
+        // Fallback if ID not found
+        addMessageToChat('Copilot', newText);
+    }
+}
+
+function scrollToBottom() {
+    const history = document.getElementById('chatHistory');
+    history.scrollTop = history.scrollHeight;
+}
