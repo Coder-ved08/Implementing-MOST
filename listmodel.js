@@ -2,32 +2,46 @@
 require('dotenv').config();
 
 async function checkModels() {
-    const key = process.env.GEMINI_API_KEY;
+    // 1. Get Key from .env (Use GROQ_API_KEY instead of GEMINI_API_KEY)
+    const key = process.env.GEMINI_API_KEY; 
+    
     if (!key) {
-        console.error("❌ No GEMINI_API_KEY found in .env");
+        console.error("❌ No GROQ_API_KEY found in .env");
+        console.log("👉 Make sure your .env file has: GROQ_API_KEY=gsk_...");
         return;
     }
 
-    console.log(`🔑 Checking Key: ${key.substring(0, 8)}...`);
+    console.log(`🔑 Checking Key: ${key.substring(0, 10)}...`);
 
     try {
-        // Direct HTTP fetch to avoid library errors
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
+        // 2. Fetch models from Groq API
+        const response = await fetch("https://api.groq.com/openai/v1/models", {
+            method: "GET",
+            headers: {
+                "Authorization": `Bearer ${key}`,
+                "Content-Type": "application/json"
+            }
+        });
+
         const data = await response.json();
 
+        // 3. Handle Errors
         if (data.error) {
-            console.error("\n❌ API BLOCKED:");
-            console.error(`   Code: ${data.error.code}`);
+            console.error("\n❌ API ERROR:");
+            console.error(`   Type: ${data.error.type}`);
             console.error(`   Message: ${data.error.message}`);
-            console.log("\n👇 FIX:");
-            console.log("   The 'Generative Language API' is disabled.");
-            console.log("   Enable it here: https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com");
         } else {
-            console.log("\n✅ SUCCESS! You have access to:");
-            data.models.forEach(m => {
-                if (m.name.includes('gemini')) console.log(`   - "${m.name.replace('models/', '')}"`);
+            // 4. Success - List Models
+            console.log("\n✅ SUCCESS! You have access to these Groq models:");
+            
+            // Sort nicely by ID
+            const models = data.data.sort((a, b) => a.id.localeCompare(b.id));
+
+            models.forEach(m => {
+                console.log(`   - "${m.id}"`); // e.g., "llama3-8b-8192"
             });
-            console.log("\n👉 Pick one of these names and put it in service.js!");
+
+            console.log("\n👉 Pick one of these names (e.g., 'llama3-70b-8192') and put it in your service.js!");
         }
     } catch (err) {
         console.error("Network Error:", err);

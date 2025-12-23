@@ -4,8 +4,19 @@ let currentSessionID = null;
 let isRecording = false;
 
 // --- INIT ---
+window.onload = function() {
+    initApp();
+};
+
 function initApp() {
     loadHistory();
+    // Enable "Enter" key for Chatbot
+    const chatInput = document.getElementById('chatInput');
+    if(chatInput) {
+        chatInput.addEventListener("keypress", (e) => { 
+            if(e.key === "Enter") sendChat(); 
+        });
+    }
 }
 
 // --- 1. SESSION MANAGEMENT ---
@@ -21,31 +32,33 @@ async function loadHistory() {
         const data = await res.json();
         
         const listContainer = document.getElementById('historyList');
+        if(!listContainer) return;
         listContainer.innerHTML = ''; // Clear list
 
-        data.value.forEach(session => {
-            const div = document.createElement('div');
-            div.className = 'history-item';
-            div.id = `sess-${session.ID}`;
-            
-            // Add 'active' class if this is the current session
-            if(session.ID === currentSessionID) {
-                div.classList.add('active');
-            }
+        if (data.value && data.value.length > 0) {
+            data.value.forEach(session => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.id = `sess-${session.ID}`;
+                
+                // Add 'active' class if this is the current session
+                if(session.ID === currentSessionID) {
+                    div.classList.add('active');
+                }
 
-            // Escape transcript for safety
-            const safeTranscript = (session.fullTranscript || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            const safeName = (session.sessionName || 'Untitled').replace(/'/g, "\\'");
-
-            div.innerHTML = `
-                <div onclick="switchSession('${session.ID}', '${safeName}', '${safeTranscript}')" style="flex:1;">
-                    <div>${session.sessionName || 'Untitled Session'}</div>
-                    <span class="history-date">${new Date(session.createdAt).toLocaleString()}</span>
-                </div>
-                <button onclick="deleteSession('${session.ID}', event)" class="btn-delete-icon" title="Delete Session">🗑️</button>
-            `;
-            listContainer.appendChild(div);
-        });
+                // FIX: We only pass the ID now. We do NOT pass the text (it breaks on newlines).
+                div.innerHTML = `
+                    <div onclick="switchSession('${session.ID}')" style="flex:1; cursor:pointer;">
+                        <div>${session.sessionName || 'Untitled Session'}</div>
+                        <span class="history-date">${new Date(session.createdAt).toLocaleString()}</span>
+                    </div>
+                    <button onclick="deleteSession('${session.ID}', event)" class="btn-delete-icon" title="Delete Session">🗑️</button>
+                `;
+                listContainer.appendChild(div);
+            });
+        } else {
+            listContainer.innerHTML = '<div style="padding:10px; color:#ccc; font-size:12px;">No history found.</div>';
+        }
     } catch (e) {
         console.error("Failed to load history", e);
     }
@@ -60,16 +73,17 @@ async function createNewSession() {
     if (!sessionName) return; // User cancelled
 
     const btn = document.querySelector('.btn-primary-action');
-    const originalText = btn.innerText;
-    btn.innerText = "Creating...";
-    btn.disabled = true;
+    const originalText = btn ? btn.innerText : "New Session";
+    if(btn) { btn.innerText = "Creating..."; btn.disabled = true; }
 
     try {
         // 2. Create in DB
+        const id = crypto.randomUUID();
         const res = await fetch('/odata/v4/catalog/WorkSessions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                ID: id,
                 sessionName: sessionName,
                 inputType: 'AUDIO',
                 fullTranscript: '',
@@ -81,10 +95,9 @@ async function createNewSession() {
         });
 
         if (!res.ok) throw new Error("Server error");
-        const session = await res.json();
         
         // 3. Switch to this new session
-        switchSession(session.ID, session.sessionName, "");
+        await switchSession(id);
         
         // 4. Refresh List
         loadHistory();
@@ -92,26 +105,20 @@ async function createNewSession() {
     } catch (e) {
         alert("Failed to create session: " + e.message);
     } finally {
-        btn.innerText = originalText;
-        btn.disabled = false;
+        if(btn) { btn.innerText = originalText; btn.disabled = false; }
     }
 }
 
-// Switch context to a specific session (New or Old)
-async function switchSession(id, name, transcript) {
+// FIX: Updated switchSession to fetch data from backend (Reliable)
+async function switchSession(id) {
     currentSessionID = id;
     
-    // UI Updates
-    document.getElementById('currentSessionTitle').innerText = name || "Untitled Session";
-    document.getElementById('currentSessionIDDisplay').innerText = `ID: ${id}`;
-    document.getElementById('transcriptBox').value = transcript || "";
-    
-    // Highlight in Sidebar
+    // 1. Highlight in Sidebar immediately
     document.querySelectorAll('.history-item').forEach(el => el.classList.remove('active'));
     const activeItem = document.getElementById(`sess-${id}`);
     if(activeItem) activeItem.classList.add('active');
 
-    // Enable Inputs
+    // 2. Enable Inputs
     document.getElementById('inputSection').classList.remove('disabled-card');
     document.getElementById('transcriptBox').disabled = false;
     document.getElementById('btnRecord').disabled = false;
@@ -119,16 +126,32 @@ async function switchSession(id, name, transcript) {
     document.getElementById('fileInput').disabled = false;
     document.getElementById('btnUpload').disabled = false;
 
-    // Load Existing Results (if any)
-    const rowsRes = await fetch(`/odata/v4/catalog/SubTasks?$filter=parent_ID eq ${id}&$orderby=sequenceNo asc`);
-    const rowsData = await rowsRes.json();
-    
-    if (rowsData.value.length > 0) {
-        renderResults(rowsData.value);
-    } else {
-        document.getElementById('resultsBody').innerHTML = "";
-        document.getElementById('resultsArea').style.display = "none";
-        document.getElementById('totalTimeDisplay').innerText = "0.00s";
+    try {
+        // 3. FETCH HEADER DATA (Name, Transcript)
+        // We fetch fresh data from DB to handle newlines/quotes correctly
+        const resHeader = await fetch(`/odata/v4/catalog/WorkSessions(${id})`);
+        if(resHeader.ok) {
+            const session = await resHeader.json();
+            document.getElementById('currentSessionTitle').innerText = session.sessionName || "Untitled Session";
+            document.getElementById('currentSessionIDDisplay').innerText = `ID: ${id}`;
+            document.getElementById('transcriptBox').value = session.fullTranscript || "";
+        }
+
+        // 4. FETCH RESULTS (SubTasks)
+        // Note: Added single quotes around ${id} for OData safety
+        const rowsRes = await fetch(`/odata/v4/catalog/SubTasks?$filter=parent_ID eq '${id}'&$orderby=sequenceNo asc`);
+        const rowsData = await rowsRes.json();
+        
+        if (rowsData.value.length > 0) {
+            renderResults(rowsData.value);
+        } else {
+            document.getElementById('resultsBody').innerHTML = "";
+            document.getElementById('resultsArea').style.display = "none";
+            document.getElementById('totalTimeDisplay').innerText = "0.00s";
+        }
+
+    } catch(e) {
+        console.error("Error switching session", e);
     }
 }
 
@@ -157,10 +180,9 @@ async function deleteSession(id, event) {
             document.getElementById('transcriptBox').value = "";
             document.getElementById('transcriptBox').disabled = true;
             document.getElementById('resultsArea').style.display = 'none';
-            // Removed references to 'sessionInfoBox' which caused the crash
         }
 
-        // Refresh List (This handles the empty state correctly)
+        // Refresh List
         loadHistory();
 
     } catch(e) {
@@ -196,8 +218,8 @@ async function analyzeSession() {
 
         if (!res.ok) throw new Error("Analysis failed");
 
-        // Refresh Results
-        const rowsRes = await fetch(`/odata/v4/catalog/SubTasks?$filter=parent_ID eq ${currentSessionID}&$orderby=sequenceNo asc`);
+        // Refresh Results (Added quotes for OData safety)
+        const rowsRes = await fetch(`/odata/v4/catalog/SubTasks?$filter=parent_ID eq '${currentSessionID}'&$orderby=sequenceNo asc`);
         const rowsData = await rowsRes.json();
         renderResults(rowsData.value);
 
@@ -227,7 +249,9 @@ function renderResults(items) {
             else niceCode = `A${val('A1')} B${val('B1')} G${val('G')} A${val('A2')} B${val('B2')} P${val('P')} A${val('A3')}`;
         } catch(e) { niceCode = "Error"; }
 
-        tr.innerHTML = `<td>${item.sequenceNo}</td><td>${item.description}</td><td><span class="badge-${item.moveType}">${item.moveType}</span></td><td class="code-text">${niceCode}</td><td>${item.totalTMU}</td><td><b>${item.standardSeconds.toFixed(2)}</b></td>`;
+        // Use safe access for moveType
+        const mType = item.moveType || 'General';
+        tr.innerHTML = `<td>${item.sequenceNo}</td><td>${item.description}</td><td><span class="badge-${mType}">${mType}</span></td><td class="code-text">${niceCode}</td><td>${item.totalTMU}</td><td><b>${item.standardSeconds.toFixed(2)}</b></td>`;
         tbody.appendChild(tr);
         total += parseFloat(item.standardSeconds);
     });
@@ -357,73 +381,6 @@ function closeErpView() {
     document.getElementById('erpDataSection').style.display = 'none';
 }
 
-// 3. Run the Simulation Sequence
-async function startIntegration() {
-    const btn = document.getElementById('btnStartSync');
-    btn.disabled = true;
-    btn.innerText = "⏳ Processing...";
-
-    // PHASE 1: Generate Payload (Visual Only)
-    document.getElementById('step2').style.opacity = '1';
-    
-    // Get total time to show in payload
-    const timeText = document.getElementById('totalTimeDisplay').innerText; // e.g., "12.50s"
-    const totalSeconds = parseFloat(timeText);
-    
-    // Construct a REALISTIC S/4HANA OData Payload
-    const s4Payload = {
-        "d": {
-            "OrderID": "10049210",
-            "Operation": "0010",
-            "WorkCenter": "PUNE-ASM-01",
-            "Plant": sessionStorage.getItem("most_plant_code") || "1001",
-            "ConfActivityType": "LABOR_MOST",
-            "Yield": 1,
-            "StandardValue": totalSeconds, 
-            "Unit": "S",
-            "PostingDate": new Date().toISOString().split('T')[0],
-            "ConfirmationText": `MOST Analysis via Gemini AI (Session ${currentSessionID.substring(0,4)})`
-        }
-    };
-
-    // Typewriter effect for JSON
-    document.getElementById('jsonPayloadDisplay').innerText = JSON.stringify(s4Payload, null, 2);
-    
-    // Wait 1.5 seconds to simulate processing
-    await new Promise(r => setTimeout(r, 1500));
-
-    // PHASE 2: Transmit to Backend (Real DB Save) & Simulate S/4 Response
-    document.getElementById('step3').style.opacity = '1';
-    
-    try {
-        // Actually save to our local "MockHANA" table so we have a record
-        const res = await fetch('/odata/v4/catalog/SyncToHANA', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ sessionID: currentSessionID })
-        });
-        
-        // Simulate Network Latency
-        await new Promise(r => setTimeout(r, 1500));
-
-        // Success State
-        document.getElementById('transmissionStatus').className = "status-badge success";
-        document.getElementById('transmissionStatus').innerText = "✅ 201 Created - Confirmation 4000029 Saved";
-        
-        btn.innerText = "✅ Sync Complete";
-        
-        // Auto Close after 2s
-        setTimeout(() => {
-            closeModal();
-            alert("Successfully integrated with S/4HANA Cloud (Simulation).");
-        }, 2000);
-
-    } catch(e) {
-        alert("Sync Error: " + e.message);
-        btn.disabled = false;
-    }
-}
-
 // --- 5. UTILITIES ---
 function doLogout() { sessionStorage.clear(); window.location.href = "login.html"; }
 
@@ -463,8 +420,6 @@ function toggleRecord() {
     else { recognition.stop(); isRecording=false; btn.innerText="Start Recording"; btn.style.backgroundColor=""; btn.style.color=""; }
 }
 
-// ... existing logic ...
-
 // --- 6. AI COPILOT LOGIC (FIXED) ---
 
 function toggleChat() {
@@ -498,8 +453,6 @@ async function sendChat() {
     // 2. Add Loading Bubble (White, Left) & Save its ID
     const loadingId = addMessageToChat('Copilot', 'Thinking...');
 
-    // ... inside sendChat() function ...
-
     try {
         const response = await fetch('/odata/v4/catalog/AskCopilot', {
             method: 'POST',
@@ -516,7 +469,7 @@ async function sendChat() {
         // NEW: AUTO-REFRESH TRIGGER
         // If the AI says it created something, refresh the sidebar immediately
         if (aiText.includes("✅ Successfully created session")) {
-            loadSessions(); // This function refreshes the sidebar list
+            loadHistory(); // This function refreshes the sidebar list
         }
 
     } catch (e) {
